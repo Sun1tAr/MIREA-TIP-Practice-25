@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"strconv"
 )
 
 type DatabaseConfig struct {
@@ -11,7 +12,15 @@ type DatabaseConfig struct {
 	User     string
 	Password string
 	DBName   string
-	Driver   string // "postgres" или "sqlite3"
+	Driver   string
+}
+
+type RedisConfig struct {
+	Addr          string
+	Password      string
+	DB            int
+	TTLSeconds    int
+	JitterSeconds int
 }
 
 type Config struct {
@@ -19,6 +28,7 @@ type Config struct {
 	AuthGRPCAddr string
 	LogLevel     string
 	DB           DatabaseConfig
+	Redis        RedisConfig
 }
 
 func Load() (*Config, error) {
@@ -34,6 +44,13 @@ func Load() (*Config, error) {
 			DBName:   getEnv("DB_NAME", "tasks_db"),
 			Driver:   getEnv("DB_DRIVER", "postgres"),
 		},
+		Redis: RedisConfig{
+			Addr:          getEnv("REDIS_ADDR", "localhost:6379"),
+			Password:      getEnv("REDIS_PASSWORD", ""),
+			DB:            getEnvAsInt("REDIS_DB", 0),
+			TTLSeconds:    getEnvAsInt("CACHE_TTL_SECONDS", 120),
+			JitterSeconds: getEnvAsInt("CACHE_TTL_JITTER_SECONDS", 30),
+		},
 	}
 	return cfg, nil
 }
@@ -45,13 +62,22 @@ func getEnv(key, defaultValue string) string {
 	return defaultValue
 }
 
+func getEnvAsInt(key string, defaultValue int) int {
+	if value := os.Getenv(key); value != "" {
+		if intVal, err := strconv.Atoi(value); err == nil {
+			return intVal
+		}
+	}
+	return defaultValue
+}
+
 func (db *DatabaseConfig) DSN() string {
 	switch db.Driver {
 	case "postgres":
 		return fmt.Sprintf("host=%s port=%s user=%s password=%s dbname=%s sslmode=disable",
 			db.Host, db.Port, db.User, db.Password, db.DBName)
 	case "sqlite3":
-		return fmt.Sprintf("%s.db", db.DBName) // Упрощенно
+		return fmt.Sprintf("%s.db", db.DBName)
 	default:
 		return ""
 	}
